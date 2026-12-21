@@ -118,6 +118,21 @@ class FormSubmissionService
     }
 
     /**
+     * The few fields shown as columns in the admin submissions list (and
+     * used to name images in a ZIP download): value-collecting fields
+     * flagged "show in submissions list", else the first three.
+     *
+     * @return Collection<int, FormField>
+     */
+    public function summaryFields(Form $form, int $limit = 3): Collection
+    {
+        $collecting = $form->activeFields()->get()->filter(fn (FormField $f) => $f->type->collectsValue())->values();
+        $flagged = $collecting->filter(fn (FormField $f) => $f->setting('show_in_list'))->values();
+
+        return ($flagged->isNotEmpty() ? $flagged : $collecting)->take($limit)->values();
+    }
+
+    /**
      * Fields an admin can correct on a stored submission: active,
      * value-collecting fields the visitor answered themselves. Image uploads,
      * hidden/read-only (server-set) and disabled fields are shown, not edited.

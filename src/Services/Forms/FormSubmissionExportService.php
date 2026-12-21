@@ -24,7 +24,9 @@ use TMAn1An\FormBuilder\Support\ExcelFormulaGuard;
  * `display_value` snapshot, are written as explicit strings (so "0123"
  * stays "0123"), and pass through the project-wide ExcelFormulaGuard.
  *
- * Submissions are read in chunks rather than loaded all at once.
+ * Submissions are read in chunks rather than loaded all at once. A list of
+ * submission ids narrows the workbook to those rows (bulk "download
+ * selected"); ids of other forms are ignored.
  */
 class FormSubmissionExportService
 {
@@ -32,8 +34,15 @@ class FormSubmissionExportService
 
     private const CHUNK = 500;
 
-    /** Writes the workbook to a temp file and returns its path. */
-    public function export(Form $form): string
+    /**
+     * Writes the workbook to a temp file and returns its path. `$imageCell`,
+     * when given, writes the cell of an image answer (the ZIP download points
+     * it at the image's path inside the archive).
+     *
+     * @param  list<int>|null  $submissionIds  null = every submission of the form
+     * @param  (callable(FormSubmissionValue, FormSubmission): ?string)|null  $imageCell
+     */
+    public function export(Form $form, ?array $submissionIds = null, ?callable $imageCell = null): string
     {
         $columns = $this->columns($form);
 
@@ -51,8 +60,9 @@ class FormSubmissionExportService
         $row = 2;
         FormSubmission::query()
             ->where('form_id', $form->id)
+            ->when($submissionIds !== null, fn ($q) => $q->whereIn('id', $submissionIds))
             ->with(['values', 'submitter:id,name'])
-            ->chunkById(self::CHUNK, function ($submissions) use ($sheet, $columns, $form, &$row) {
+            ->chunkById(self::CHUNK, function ($submissions) use ($sheet, $columns, $form, $imageCell, &$row) {
                 foreach ($submissions as $submission) {
                     $byField = $submission->values->keyBy('form_field_id');
                     $byKey = $submission->values->keyBy('field_key');
@@ -67,7 +77,7 @@ class FormSubmissionExportService
                         $value = $column['field_id'] !== null
                             ? ($byField->get($column['field_id']) ?? $byKey->get($column['key']))
                             : $byKey->get($column['key']);
-                        $cells[] = $this->cell($value, $form, $submission);
+                        $cells[] = $this->cell($value, $form, $submission, $imageCell);
                     }
 
                     foreach (ExcelFormulaGuard::sanitizeRow($cells) as $i => $cell) {
@@ -89,10 +99,14 @@ class FormSubmissionExportService
      * never the image bytes and never a storage path. Opening the link
      * still requires an admin login.
      */
-    private function cell(?FormSubmissionValue $value, Form $form, FormSubmission $submission): string
+    private function cell(?FormSubmissionValue $value, Form $form, FormSubmission $submission, ?callable $imageCell): string
     {
         $fileId = is_array($value?->value) ? ($value->value['file_id'] ?? null) : null;
         if ($value?->field_type_snapshot === 'image' && $fileId !== null) {
+            if ($imageCell !== null) {
+                return (string) $imageCell($value, $submission);
+            }
+
             return $this->fb->admin('forms.submissions.file', ['form' => $form->id, 'submission' => $submission->id, 'file' => $fileId]);
         }
 
@@ -102,6 +116,28 @@ class FormSubmissionExportService
     public function filename(Form $form): string
     {
         return 'form-'.Str::limit($form->slug, 60, '').'-submissions-'.now()->format('Y-m-d').'.xlsx';
+    }
+
+    /**
+     * The download name for a bulk download: the name the admin typed,
+     * cleaned to letters (any script), digits, spaces and . _ - ( ), with a
+     * typed extension dropped and ours added. Left empty (or nothing usable
+     * left after cleaning), a random name is generated:
+     * `{form-slug}-{date}-{8 random characters}`.
+     */
+    public function downloadName(Form $form, ?string $requested, string $extension): string
+    {
+        $name = trim((string) $requested);
+        $name = (string) preg_replace('/\.(xlsx|xls|csv|zip)$/i', '', $name);
+        $name = (string) preg_replace('/[^\pL\pM\pN _.()-]+/u', '-', $name);
+        $name = (string) preg_replace(['/\s+/u', '/-{2,}/'], [' ', '-'], $name);
+        $name = trim(mb_substr($name, 0, 100), ' .-_');
+
+        if ($name === '') {
+            $name = Str::limit($form->slug, 50, '').'-'.now()->format('Y-m-d').'-'.Str::lower(Str::random(8));
+        }
+
+        return $name.'.'.$extension;
     }
 
     /** @return list<array{field_id: int|null, key: string, heading: string}> */
