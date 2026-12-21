@@ -43,6 +43,7 @@ Route::prefix('forms')->name('forms.')->group(function () {
 
     Route::get('/{form}/submissions', [FormSubmissionController::class, 'index'])->name('submissions.index');
     Route::get('/{form}/submissions/export.xlsx', [FormSubmissionController::class, 'export'])->name('submissions.export');
+    Route::post('/{form}/submissions/download', [FormSubmissionController::class, 'download'])->name('submissions.download');
     // scopeBindings(): ids from another form/submission 404 (no cross-form IDOR).
     Route::get('/{form}/submissions/{submission}', [FormSubmissionController::class, 'show'])->name('submissions.show')->scopeBindings();
     Route::get('/{form}/submissions/{submission}/files/{file}', [FormSubmissionController::class, 'file'])->name('submissions.file')->scopeBindings();

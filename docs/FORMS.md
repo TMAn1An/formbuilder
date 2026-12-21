@@ -19,7 +19,7 @@ audit trail, layouts, URLs) is described in [INTEGRATION.md](INTEGRATION.md).
 11. [Server-side validation](#server-side-validation)
 12. [Submission architecture](#submission-architecture)
 13. [Historical snapshot strategy](#historical-snapshot-strategy)
-14. [Excel export](#excel-export)
+14. [Excel export](#excel-export) (and [Bulk download](#bulk-download), [Submissions list and detail page](#submissions-list-and-detail-page))
 15. [Authorization](#authorization)
 16. [Audit integration](#audit-integration)
 17. [Save reliability](#save-reliability)
@@ -339,6 +339,42 @@ Live-definition rules that protect this:
   through `ExcelFormulaGuard` (values starting with `= + - @` get a leading `'`), headings included;
 - submissions are read with `chunkById(500)`, not all at once. The workbook itself is held in memory by
   PhpSpreadsheet, which is fine for thousands of rows. See Known limitations for very large exports.
+
+### Bulk download
+
+`POST /admin/forms/{form}/submissions/download` (`FormSubmissionController::download`, policy
+`export`). On the submissions list, tick rows (or the header box for the whole page) and press
+**Download selected**, or press **Download all (N)**. A dialog asks:
+
+| Input | Values |
+|---|---|
+| `scope` | `selected` (with `ids[]`) or `all` |
+| `format` | `xlsx`: the Excel export above, narrowed to the chosen rows; `zip`: that workbook plus every uploaded image of those submissions in `images/` (`FormSubmissionArchiveService`) |
+| `filename` | optional. Cleaned to letters (any script, Bangla included), digits, spaces and `. _ - ( )`; a typed `.xlsx`/`.zip` is dropped and the right extension added. **Empty → a random name**, `{form-slug}-{YYYY-MM-DD}-{8 random characters}` |
+
+- Ids from another form are ignored; if none of the ticked ids belong to the form, the list shows an error.
+- POST, not GET, so hundreds of ids never hit a URL length limit; CSRF applies as usual.
+- Inside a ZIP, images are named `{submission id}-{first summary answer}-{field key}.{ext}`
+  (e.g. `64-oishi-khan-professional_image.jpg`), and the workbook's image cells hold that path
+  instead of the admin URL, so each row points at its own pictures. Images are streamed to temp files
+  and added by path, so memory does not grow with the number of images; a file missing on disk is
+  skipped. The request lifts PHP's time limit to 300 s for large downloads.
+- Without JavaScript, **Download all** still works as a plain link to the Excel export.
+
+### Submissions list and detail page
+
+- **Rows per page:** 25, 50, 100, 250, 500 or **All**, from the *Show … per page* select
+  (`?per_page=`). The choice is remembered in the session, so the next visit opens with the same size.
+  Pagination links keep the choice.
+- **Pagination** uses the package's own view (`formbuilder::admin._pagination`), not Laravel's
+  default Tailwind view: that one draws SVG arrows sized by Tailwind classes, which render page-sized
+  in an admin without Tailwind. Every package admin list uses it.
+- **Detail page:** a header card (form, submission number, date, submitter, answered count, form
+  version, IP, edit history), then one row per answer: label and key on the left, the value on the
+  right. Values are rendered by type: email and phone as links, checkbox groups as tags, a single
+  checkbox as a Yes/No badge, long text with its line breaks, images as a thumbnail with Open and
+  Download, empty answers as *No answer*. Everything is escaped (no raw HTML). **Newer / Older**
+  buttons step through the submissions in the list's order, with "*n* of *N*".
 
 ## Authorization
 

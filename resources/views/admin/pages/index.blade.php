@@ -68,5 +68,5 @@
       </tbody>
     </table>
   </div>
-  <div class="fba-pagination">{{ $pages->links() }}</div>
+  <div class="fba-pagination">{{ $pages->links('formbuilder::admin._pagination') }}</div>
 </x-formbuilder::admin>

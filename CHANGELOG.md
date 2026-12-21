@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — 2026-12-21
+
+### Form Builder: submissions
+- **Bulk download:** tick submissions (or a whole page) and *Download selected*, or *Download
+  all*. Choose **Excel** or **ZIP** (the Excel file plus every uploaded image, the image cells
+  pointing at the files inside the ZIP) and type a **file name**; left empty, a random name
+  (`{form-slug}-{date}-{8 characters}`) is used. New route
+  `POST {admin}/forms/{form}/submissions/download` and `FormSubmissionArchiveService`.
+- **Rows per page:** 25 / 50 / 100 / 250 / 500 / **All**, remembered for the next visit.
+- **Fixed:** the page-sized black arrow under every admin list. The lists now use the package's
+  own pagination view instead of Laravel's Tailwind one, and show "Showing 1–25 of 61" with page
+  numbers.
+- **Submission detail page redesigned:** header card with the key facts, a clean label/answer
+  layout (the odd indent on every answer is gone), links for email and phone, tags for multiple
+  choices, a larger image preview with Open/Download, *No answer* for empty fields, and
+  **Newer / Older** buttons to step through submissions without going back to the list.
+
 ## Unreleased — 2026-11-14
 
 ### Form Builder
